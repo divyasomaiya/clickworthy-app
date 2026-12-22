@@ -22,6 +22,7 @@ router = APIRouter()
 SECRET_KEY = settings.JWT_SECRET_KEY
 ALGORITHM = "HS256"
 GUEST_TOKEN_EXPIRE_HOURS = 72 # 3 days default short-lived grant
+PHOTO_GRANT_EXPIRE_HOURS = 2  # 2 hours short-lived search match grant
 MAX_GUEST_SELFIE_SIZE_MB = 10
 
 # In-memory sliding window rate limiter: max 10 searches per minute per (IP + token)
@@ -53,6 +54,77 @@ def create_guest_token(event_id: str, token_id: str, expires_delta: Optional[tim
         "exp": expire
     }
     return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
+
+
+def create_photo_access_grant(
+    event_id: str,
+    token_id: str,
+    allowed_photos: list[str],
+    expires_delta: Optional[timedelta] = None
+) -> str:
+    if expires_delta:
+        expire = datetime.utcnow() + expires_delta
+    else:
+        expire = datetime.utcnow() + timedelta(hours=PHOTO_GRANT_EXPIRE_HOURS)
+    payload = {
+        "sub": "guest_photo_grant",
+        "scope": "guest_photo_access",
+        "event_id": event_id,
+        "token_id": token_id,
+        "allowed_photos": allowed_photos,
+        "exp": expire
+    }
+    return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
+
+
+def verify_photo_access_grant(event_id: str, photo_id: str, grant: str) -> dict:
+    if not grant:
+        raise HTTPException(
+            status_code=401,
+            detail="Photo access grant is required. Please search with your selfie to access authorized photos."
+        )
+
+    try:
+        payload = jwt.decode(grant, SECRET_KEY, algorithms=[ALGORITHM])
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(status_code=401, detail="Photo access grant has expired. Please search again.")
+    except JWTError:
+        raise HTTPException(status_code=401, detail="Invalid photo access grant.")
+
+    if payload.get("scope") != "guest_photo_access":
+        raise HTTPException(status_code=403, detail="Invalid token scope for photo access.")
+
+    if payload.get("event_id") != event_id:
+        raise HTTPException(status_code=403, detail="Photo access grant does not belong to this event.")
+
+    allowed_photos = payload.get("allowed_photos", [])
+    if photo_id not in allowed_photos:
+        raise HTTPException(
+            status_code=403,
+            detail="Unauthorized: This photo was not matched to your selfie search."
+        )
+
+    token_id = payload.get("token_id")
+    db = firebase_service.get_db()
+    if not db:
+        raise HTTPException(status_code=500, detail="Database service unavailable.")
+
+    event_doc = db.collection("events").document(event_id).get()
+    if not event_doc.exists:
+        raise HTTPException(status_code=404, detail="Event not found.")
+
+    event_data = event_doc.to_dict()
+
+    if event_data.get("guest_access_revoked", False):
+        raise HTTPException(status_code=403, detail="Guest access for this event has been revoked by the photographer.")
+
+    if not event_data.get("guest_access_enabled", False):
+        raise HTTPException(status_code=403, detail="Guest access is currently disabled for this event.")
+
+    if event_data.get("guest_access_token_id") != token_id:
+        raise HTTPException(status_code=403, detail="The parent guest access grant is no longer active.")
+
+    return event_data
 
 
 def verify_and_get_guest_event(event_id: str, token: str) -> dict:
