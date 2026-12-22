@@ -605,3 +605,178 @@ def test_guest_qr_access_lifecycle_and_security():
     assert revoked_info.status_code == 403
     assert "revoked" in revoked_info.json()["detail"].lower() or "no longer active" in revoked_info.json()["detail"].lower()
 
+
+def test_guest_photo_authorization_and_negative_cases():
+    import numpy as np
+    from datetime import timedelta
+    from app.services.vector_store import faiss_index
+    from app.services.firebase import firebase_service
+    from app.services.storage import storage_manager
+    from app.api.endpoints.guest import create_photo_access_grant
+
+    db = firebase_service.get_db()
+    photographer_uid = "auth-fix-photographer"
+    other_uid = "auth-fix-other-photographer"
+    headers_a = {"Authorization": f"Bearer {get_test_token(photographer_uid)}"}
+    headers_b = {"Authorization": f"Bearer {get_test_token(other_uid)}"}
+
+    # Create Event A and Event B
+    ev_a = client.post("/api/events/", json={
+        "name": "Auth Fix Wedding",
+        "client_name": "Guest One",
+        "date": "2026-12-10",
+        "storage_provider": "local"
+    }, headers=headers_a).json()["event_id"]
+
+    ev_b = client.post("/api/events/", json={
+        "name": "Other Event",
+        "client_name": "Guest Two",
+        "date": "2026-12-11",
+        "storage_provider": "local"
+    }, headers=headers_b).json()["event_id"]
+
+    # Generate guest QR token for Event A
+    gen_res = client.post(f"/api/events/{ev_a}/guest-access/generate?duration_hours=24", headers=headers_a)
+    assert gen_res.status_code == 200
+    guest_token = gen_res.json()["token"]
+
+    # Store real local files for matched photo (Event A), unmatched photo (Event A), and Event B photo
+    dummy_jpeg = b"\xFF\xD8\xFF\xE0\x00\x10JFIF\x00\x01\x01\x01\x00`\x00`\x00\x00\xFF\xDB\x00C\x00\x08\x06\x06\x07\x06\x05\x08\x07\x07\x07\t\t\x08\n\x0c\x14\r\x0c\x0b\x0b\x0c\x19\x12\x13\x0f\x14\x1d\x1a\x1f\x1e\x1d\x1a\x1c\x1c $.' \",#\x1c\x1c(7),01444\x1f'9=82<.342\xFF\xC0\x00\x0b\x08\x00\x01\x00\x01\x01\x01\x11\x00\xFF\xC4\x00\x1f\x00\x00\x01\x05\x01\x01\x01\x01\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\xFF\xDA\x00\x08\x01\x01\x00\x00?\x00\xbf\x00\xFF\xD9"
+    local_provider = storage_manager.get_provider("local")
+    import tempfile
+    with tempfile.NamedTemporaryFile(delete=False, suffix=".jpg") as tf:
+        tf.write(dummy_jpeg)
+        tmp_path = tf.name
+
+    try:
+        drive_id_matched = local_provider.save_file(tmp_path, "image/jpeg", "folder_a", owner_id=photographer_uid)
+        drive_id_unmatched = local_provider.save_file(tmp_path, "image/jpeg", "folder_a", owner_id=photographer_uid)
+        drive_id_other = local_provider.save_file(tmp_path, "image/jpeg", "folder_b", owner_id=other_uid)
+    finally:
+        if os.path.exists(tmp_path):
+            os.remove(tmp_path)
+
+    vec_matched = np.random.randn(128).astype(np.float32)
+    vec_matched /= np.linalg.norm(vec_matched)
+    vec_unmatched = -vec_matched  # Opposite direction -> distant in L2
+
+    matched_pid = "auth_matched_photo_a"
+    unmatched_pid = "auth_unmatched_photo_a"
+    other_event_pid = "auth_other_event_photo_b"
+
+    faiss_index.add_embedding(vec_matched, f"{matched_pid}_face_0")
+    db.collection("images").document(matched_pid).set({
+        "event_id": ev_a, "filename": "matched.jpg", "drive_file_id": drive_id_matched, "storage_provider": "local"
+    })
+    db.collection("faces").document(f"{matched_pid}_face_0").set({"event_id": ev_a, "photo_id": matched_pid})
+
+    faiss_index.add_embedding(vec_unmatched, f"{unmatched_pid}_face_0")
+    db.collection("images").document(unmatched_pid).set({
+        "event_id": ev_a, "filename": "unmatched.jpg", "drive_file_id": drive_id_unmatched, "storage_provider": "local"
+    })
+    db.collection("faces").document(f"{unmatched_pid}_face_0").set({"event_id": ev_a, "photo_id": unmatched_pid})
+
+    faiss_index.add_embedding(vec_matched, f"{other_event_pid}_face_0")
+    db.collection("images").document(other_event_pid).set({
+        "event_id": ev_b, "filename": "other.jpg", "drive_file_id": drive_id_other, "storage_provider": "local"
+    })
+    db.collection("faces").document(f"{other_event_pid}_face_0").set({"event_id": ev_b, "photo_id": other_event_pid})
+
+    # Execute consented guest search
+    with patch("app.api.endpoints.guest.face_service.process_image") as mock_face:
+        mock_face.return_value = [{"bbox": [0, 0, 10, 10], "det_score": 0.99, "embedding": vec_matched.tolist()}]
+        search_res = client.post(
+            f"/api/guest/{ev_a}/search",
+            data={"token": guest_token, "consent": "true"},
+            files={"file": ("selfie.jpg", dummy_jpeg, "image/jpeg")}
+        )
+    assert search_res.status_code == 200
+    search_data = search_res.json()
+    photo_grant = search_data.get("photo_grant")
+    assert photo_grant is not None
+    assert [r["photo_id"] for r in search_data["results"]] == [matched_pid]
+    # Ensure no token or grant is leaked in photo_url
+    assert "?" not in search_data["results"][0]["photo_url"]
+
+    # 1. Authorized matched photo succeeds via Authorization Bearer header + private cache headers
+    ok_res = client.get(
+        f"/api/guest/{ev_a}/photo/{matched_pid}",
+        headers={"Authorization": f"Bearer {photo_grant}"}
+    )
+    assert ok_res.status_code == 200
+    assert "no-store" in ok_res.headers.get("cache-control", "")
+    assert ok_res.headers.get("referrer-policy") == "no-referrer"
+
+    # 2. Missing grant is rejected (401)
+    missing_res = client.get(f"/api/guest/{ev_a}/photo/{matched_pid}")
+    assert missing_res.status_code == 401
+
+    # 3. General QR token used as photo grant is rejected (403)
+    qr_as_grant_res = client.get(
+        f"/api/guest/{ev_a}/photo/{matched_pid}",
+        headers={"Authorization": f"Bearer {guest_token}"}
+    )
+    assert qr_as_grant_res.status_code == 403
+    assert "scope" in qr_as_grant_res.json()["detail"].lower()
+
+    # 4. Unmatched photo in the SAME event is rejected (403)
+    unmatched_res = client.get(
+        f"/api/guest/{ev_a}/photo/{unmatched_pid}",
+        headers={"Authorization": f"Bearer {photo_grant}"}
+    )
+    assert unmatched_res.status_code == 403
+    assert "not matched" in unmatched_res.json()["detail"].lower()
+
+    # 5. Another event's photo is rejected (403)
+    other_ev_res = client.get(
+        f"/api/guest/{ev_b}/photo/{other_event_pid}",
+        headers={"Authorization": f"Bearer {photo_grant}"}
+    )
+    assert other_ev_res.status_code == 403
+
+    # 6. Expired photo grant is rejected (401)
+    event_token_id = db.collection("events").document(ev_a).get().to_dict()["guest_access_token_id"]
+    expired_grant = create_photo_access_grant(
+        event_id=ev_a,
+        token_id=event_token_id,
+        allowed_photos=[matched_pid],
+        expires_delta=timedelta(seconds=-10),
+    )
+    expired_res = client.get(
+        f"/api/guest/{ev_a}/photo/{matched_pid}",
+        headers={"Authorization": f"Bearer {expired_grant}"}
+    )
+    assert expired_res.status_code == 401
+    assert "expired" in expired_res.json()["detail"].lower()
+
+    # 7. Google Drive-backed photo passes event photographer's owner_id to storage provider
+    gdrive_pid = "auth_gdrive_photo_a"
+    db.collection("images").document(gdrive_pid).set({
+        "event_id": ev_a, "filename": "gdrive.jpg", "drive_file_id": "gd_123", "storage_provider": "gdrive"
+    })
+    gdrive_grant = create_photo_access_grant(
+        event_id=ev_a,
+        token_id=event_token_id,
+        allowed_photos=[gdrive_pid],
+    )
+    local_file_for_mock = local_provider.get_file_path(drive_id_matched)
+    with patch.object(storage_manager.get_provider("gdrive"), "get_file_path", return_value=local_file_for_mock) as mock_gd_get:
+        gd_res = client.get(
+            f"/api/guest/{ev_a}/photo/{gdrive_pid}",
+            headers={"Authorization": f"Bearer {gdrive_grant}"}
+        )
+        assert gd_res.status_code == 200
+        mock_gd_get.assert_called_once_with("gd_123", owner_id=photographer_uid)
+
+    # 8. Revoking event QR immediately invalidates previously issued photo grants (403)
+    rev_res = client.post(f"/api/events/{ev_a}/guest-access/revoke", headers=headers_a)
+    assert rev_res.status_code == 200
+
+    revoked_photo_res = client.get(
+        f"/api/guest/{ev_a}/photo/{matched_pid}",
+        headers={"Authorization": f"Bearer {photo_grant}"}
+    )
+    assert revoked_photo_res.status_code == 403
+    assert "revoked" in revoked_photo_res.json()["detail"].lower()
+
+

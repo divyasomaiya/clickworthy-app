@@ -198,3 +198,22 @@ This file records chronologically ordered, concise entries for key decisions, qu
     - Backend test suite: **16/16 passed** via `pytest -o pythonpath=.` (including new tests for metadata write failure and guest token lifecycle/security).
     - Frontend build: **Passed with 0 errors** (`npm run build`) compiling all 9 routes.
     - Pushed to feature branch `feat/secure-guest-qr-access-mvp`.
+
+---
+
+### [2026-12-22 23:16] Antigravity — Guest Photo Authorization Fix (Phase 1 — Backend Complete)
+- **Agent**: Antigravity
+- **Security Gap Addressed**:
+  - `GET /api/guest/{event_id}/photo/{photo_id}` previously accepted the general event QR token and did not verify whether `photo_id` was in that guest's matched selfie-search results.
+- **Backend Fixes Implemented (`feat/fix-guest-photo-authorization`)**:
+  - Integrated `create_photo_access_grant()` into `POST /api/guest/{event_id}/search`, issuing a short-lived (2-hour) `guest_photo_access` JWT bound to `event_id`, `guest_access_token_id`, and the exact `allowed_photos` list from the FAISS search.
+  - Removed `?token=...` from `photo_url` in search results and returned `photo_grant` separately.
+  - Updated `GET /api/guest/{event_id}/photo/{photo_id}` to require `Authorization: Bearer <grant>` (or `X-Guest-Photo-Grant`) and validate via `verify_photo_access_grant()`, rejecting unmatched photos (403), wrong-event photos (403), general QR tokens used as grants (403), expired grants (401), and revoked grants (403).
+  - Passed `owner_id=event_data.get("photographer_id")` to `storage_manager.get_provider(...).get_file_path(...)` for Google Drive-backed photos.
+  - Added `Cache-Control: no-store, no-cache, must-revalidate, private`, `Pragma: no-cache`, `Expires: 0`, and `Referrer-Policy: no-referrer` response headers.
+  - Added `test_guest_photo_authorization_and_negative_cases` in `backend/tests/test_api.py`.
+- **Verification**:
+  - Python syntax check (`py_compile`) passed.
+  - Targeted guest tests (`pytest -o pythonpath=. -k "guest"`): **2/2 passed** in 31.44s.
+- **Remaining Work**:
+  - Phase 2: Update `frontend/src/app/guest/[id]/page.tsx` to pass `photo_grant` via `Authorization: Bearer` header when loading and downloading matched photos, then run full `pytest` and `npm run build`.

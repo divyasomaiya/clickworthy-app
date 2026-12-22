@@ -15,8 +15,9 @@ This document records the exact state of the project, verified commits, active b
 | **DSLR Photo Upload Branch** | `feat/fix-dslr-photo-uploads` (Commit SHA: `fd1e35d`) |
 | **Camera & Duo Search Branch** | `feat/camera-duo-search-and-session-persistence` (Commit SHA: `2981b55`) |
 | **Service Worker & PWA Offline Fix Branch** | `feat/fix-pwa-service-worker-offline-and-dev-bypass` (Commit SHA: `af1056f`) |
-| **Guest QR Access MVP Branch** | `feat/secure-guest-qr-access-mvp` (Current active feature branch) |
-| **Active PR Target** | `feat/fix-pwa-service-worker-offline-and-dev-bypass` |
+| **Guest QR Access MVP Branch** | `feat/secure-guest-qr-access-mvp` (Commit SHA: `3bd3b17`) |
+| **Guest Photo Auth Fix Branch** | `feat/fix-guest-photo-authorization` (Current active feature branch — Phase 1 Backend complete) |
+| **Active PR Target** | `feat/secure-guest-qr-access-mvp` |
 
 ---
 
@@ -109,6 +110,7 @@ This document records the exact state of the project, verified commits, active b
 | Backend & AI | DSLR & Batch Upload Verification | **PASSED** (9/9) | WhatsApp (<1MB), DSLR (35MB), 5-image batch, 413 rejection, download parity |
 | Backend & AI | Duo Face Search API (Together & Either) | **PASSED** | Single-photo (>=2 faces) and dual-photo duo search, distinct face constraint |
 | Backend & AI | Guest QR Access Lifecycle & Security Suite | **PASSED** | Token generation, wrong event rejection, expired/revoked check, consent gate, scoped FAISS search |
+| Backend & Security | Guest Photo-Specific Grant & Negative Auth Suite | **PASSED** (2/2 targeted) | `test_guest_qr_access_lifecycle_and_security` & `test_guest_photo_authorization_and_negative_cases`: unmatched 403, wrong event 403, QR-as-grant 403, expired 401, revoked 403, Drive owner_id, no-store headers |
 | Backend | Upload Firestore Failure Detection | **PASSED** | Rejects 500 on metadata failure, returns indexing_status "processing" |
 | Frontend | `npm run build` | **PASSED** | 0 TypeScript or lint errors, all 9 routes (including `/guest/[id]`) compiled |
 | Frontend | Session Persistence across refresh/tab | **PASSED** | Silent `authStateReady()` token recovery without Google popup |
@@ -122,6 +124,7 @@ This document records the exact state of the project, verified commits, active b
 
 ## 5. Next Immediate Action
 
-1. Review and test Guest QR Access workflow in real browser (`/dashboard/events/[id]` -> Copy Link / Scan QR -> `/guest/[id]?token=...`).
-2. Human real-world test for Two-person / Duo search mode.
-3. Proceed to staging deployment planning (Vercel for frontend, Render/Cloud Run for FastAPI backend).
+1. **Phase 2 (Frontend)**: Update `frontend/src/app/guest/[id]/page.tsx` to fetch and download matched photos using the `Authorization: Bearer <photo_grant>` header (instead of `?token=...` query parameters) and run `npm run build` + full backend `pytest`.
+2. Review and test Guest QR Access workflow in real browser (`/dashboard/events/[id]` -> Copy Link / Scan QR -> `/guest/[id]?token=...`).
+3. Human real-world test for Two-person / Duo search mode.
+4. Proceed to staging deployment planning (Vercel for frontend, Render/Cloud Run for FastAPI backend).
