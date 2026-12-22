@@ -768,6 +768,14 @@ def test_guest_photo_authorization_and_negative_cases():
         assert gd_res.status_code == 200
         mock_gd_get.assert_called_once_with("gd_123", owner_id=photographer_uid)
 
+    # 7b. Guest QR token and photo_grant CANNOT authenticate against photographer-only endpoints
+    for g_tok in (guest_token, photo_grant):
+        g_hdr = {"Authorization": f"Bearer {g_tok}"}
+        assert client.get("/api/events/me", headers=g_hdr).status_code == 403
+        assert client.get(f"/api/events/{ev_a}", headers=g_hdr).status_code == 403
+        assert client.get(f"/api/events/{ev_a}/photos", headers=g_hdr).status_code == 403
+        assert client.get(f"/api/images/{matched_pid}", headers=g_hdr).status_code == 403
+
     # 8. Revoking event QR immediately invalidates previously issued photo grants (403)
     rev_res = client.post(f"/api/events/{ev_a}/guest-access/revoke", headers=headers_a)
     assert rev_res.status_code == 200

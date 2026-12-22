@@ -31,7 +31,8 @@ Track project tasks, ownership, and status across AI sessions.
 | **Session Persistence** | Automatic silent session renewal via `authStateReady()` preventing redundant Google login popups on reload/tab open. | User-Verified PASS | 2026-11-18 |
 | **Localhost SW Dev Bypass & Offline Fix** | Safely unregister and bypass service worker on localhost; exclude `/login`, `/dashboard`, `/gallery`, `/api` in production; bump cache to v2. | Commit `af1056f` | 2026-11-18 |
 | **Secure Guest QR Access MVP** | Event-scoped QR code, biometric consent gate, scoped FAISS search, rate limiting, and distinguishing upload success from indexing completion. | Commit `3bd3b17` | 2026-11-18 |
-| **Guest Photo Auth Fix (Phase 1 — Backend)** | Search-derived `guest_photo_access` JWT grants, header-only photo delivery, Google Drive `owner_id` propagation, no-store/no-referrer headers, and negative auth regression tests. | Branch `feat/fix-guest-photo-authorization` | 2026-12-22 |
+| **Guest Photo Auth Fix (Phase 1 — Backend)** | Search-derived `guest_photo_access` JWT grants, header-only photo delivery, Google Drive `owner_id` propagation, no-store/no-referrer headers, and negative auth regression tests. | Commit `2469e1d` | 2026-12-22 |
+| **Guest Photo Auth Fix (Phase 2 — Frontend & Hardening)** | In-memory `photo_grant` Bearer blob fetch/download in `/guest/[id]`, object URL cleanup, blocking guest grants from `get_current_user` photographer endpoints (403), 17/17 `pytest`, `tsc --noEmit` 0 errors, unauthenticated browser E2E. | Branch `feat/fix-guest-photo-authorization` | 2026-12-22 |
 
 ---
 
@@ -39,7 +40,7 @@ Track project tasks, ownership, and status across AI sessions.
 
 | Task | Description | Assigned / Notes |
 | :--- | :--- | :--- |
-| **Guest Photo Auth Fix (Phase 2 — Frontend)** | Update `/guest/[id]` to send `Authorization: Bearer <photo_grant>` for matched photo display/downloads, then run full `pytest` and `npm run build`. | Antigravity |
+| **Guest Photo Auth Fix PR & CI Build** | Opening PR from `feat/fix-guest-photo-authorization` against `feat/secure-guest-qr-access-mvp`; `next build` requires `fonts.googleapis.com` access. | Antigravity |
 
 ---
 

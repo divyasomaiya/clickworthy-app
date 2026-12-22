@@ -217,3 +217,20 @@ This file records chronologically ordered, concise entries for key decisions, qu
   - Targeted guest tests (`pytest -o pythonpath=. -k "guest"`): **2/2 passed** in 31.44s.
 - **Remaining Work**:
   - Phase 2: Update `frontend/src/app/guest/[id]/page.tsx` to pass `photo_grant` via `Authorization: Bearer` header when loading and downloading matched photos, then run full `pytest` and `npm run build`.
+
+---
+
+### [2026-12-22 23:30] Antigravity — Guest Photo Authorization Fix (Phase 2 — Frontend & Hardening Complete)
+- **Agent**: Antigravity
+- **Actions Implemented**:
+  - Updated `frontend/src/app/guest/[id]/page.tsx`:
+    - Consumes `photo_grant` into React state only (never `localStorage`, `sessionStorage`, or URLs).
+    - Fetches thumbnails, enlarged modal previews, and original downloads via `fetch` with `Authorization: Bearer ${photoGrant}` and `cache: "no-store"`, rendering via temporary `blob:` object URLs.
+    - Clears `photoGrant`, `searchResults`, and revokes all `blob:` object URLs on new search, reset, and unmount.
+    - Handles 401/403 expired/revoked grant errors with inline alerts.
+  - Hardened `backend/app/core/auth.py` (`get_current_user`) to explicitly reject `guest_access` and `guest_photo_access` tokens with HTTP `403` on all photographer-only endpoints, with regression assertions added to `backend/tests/test_api.py`.
+- **Verification**:
+  - Full backend `pytest -o pythonpath=.`: **17/17 passed** in 91.07s.
+  - Frontend `npx tsc --noEmit`: **Passed** (0 errors).
+  - Frontend `npm run build`: Failed solely on `next/font/google` fetching `Inter` from `https://fonts.googleapis.com` due to environment TLS/network restriction.
+  - Unauthenticated browser E2E test (`http://localhost:3000/guest/...`): Verified consent flow, selfie upload search, `blob:` thumbnail/modal rendering, full JPEG download (`11846` bytes), and `401` rejection on unmatched photo without grant.
