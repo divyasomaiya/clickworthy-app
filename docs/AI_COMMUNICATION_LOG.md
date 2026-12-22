@@ -234,3 +234,17 @@ This file records chronologically ordered, concise entries for key decisions, qu
   - Frontend `npx tsc --noEmit`: **Passed** (0 errors).
   - Frontend `npm run build`: Failed solely on `next/font/google` fetching `Inter` from `https://fonts.googleapis.com` due to environment TLS/network restriction.
   - Unauthenticated browser E2E test (`http://localhost:3000/guest/...`): Verified consent flow, selfie upload search, `blob:` thumbnail/modal rendering, full JPEG download (`11846` bytes), and `401` rejection on unmatched photo without grant.
+
+---
+
+### [2026-12-22 23:37] Antigravity — Phase 3: Production Build Fix & Documentation Sync
+- **Agent**: Antigravity
+- **Reason**: Resolve the `next/font/google` Inter build-time network failure without disabling TLS or adding external font dependencies, run full build/typecheck/lint/smoke checks, create PR against `feat/secure-guest-qr-access-mvp`, and sync Notion HQ + GitHub Markdown.
+- **Changes**:
+  - Added `@fontsource-variable/inter` and bundled `frontend/src/app/fonts/inter-latin-wght-normal.woff2` with SIL Open Font License 1.1 (`frontend/src/app/fonts/LICENSE.txt`).
+  - Updated `frontend/src/app/layout.tsx` to use `next/font/local` (`weight: "100 900"`, `display: "swap"`), preserving Inter typography and layout.
+- **Verification**:
+  - `npm run build`: **PASSED** (0 errors, all 9 routes compiled).
+  - `npx tsc --noEmit`: **PASSED** (0 errors).
+  - `npm run lint`: **FAILED** with 35 pre-existing issues (18 errors, 17 warnings across frontend files).
+  - Production-mode smoke test (`next start --port 3001`): Guest portal returned HTTP 200, served local WOFF2 font (`200 OK`), 0 failed network requests, 0 console errors.

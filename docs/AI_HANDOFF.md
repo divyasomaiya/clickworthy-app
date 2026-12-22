@@ -113,8 +113,10 @@ This document records the exact state of the project, verified commits, active b
 | Backend & Security | Guest Photo-Specific Grant & Negative Auth Suite | **PASSED** (17/17 full suite) | Unmatched 403, wrong event 403, QR-as-grant 403, expired 401, revoked 403, photographer-only endpoints 403, Drive owner_id, no-store headers |
 | Backend | Upload Firestore Failure Detection | **PASSED** | Rejects 500 on metadata failure, returns indexing_status "processing" |
 | Frontend | `npx tsc --noEmit` | **PASSED** | 0 TypeScript errors across all files including `/guest/[id]` |
-| Frontend | `npm run build` | **BLOCKED (Env Font Fetch)** | `next/font/google` failed to fetch `Inter` from `fonts.googleapis.com` in offline/TLS-restricted environment; code compiles cleanly via `tsc` |
+| Frontend | `npm run build` | **PASSED** | 0 errors across all 9 routes using local `Inter` WOFF2 (`next/font/local`, SIL OFL 1.1) |
+| Frontend | `npm run lint` | **FAILED (Pre-existing)** | 35 issues (18 errors, 17 warnings) across frontend files (no-explicit-any, set-state-in-effect, img-element) |
 | Frontend & Guest E2E | Unauthenticated Guest Portal Browser Test | **PASSED (with sandbox limits)** | Consent flow, selfie upload, `blob:` thumbnail/modal render via Bearer grant, full download (`11846` B), unmatched photo 401 |
+| Frontend | Production-Mode Smoke Test (`next start`) | **PASSED** | HTTP 200 on `/guest/[id]`, local WOFF2 served (`200 OK`), 0 failed requests, 0 console errors |
 | Frontend | Session Persistence across refresh/tab | **PASSED** | Silent `authStateReady()` token recovery without Google popup |
 | Frontend & PWA | Localhost Service Worker Dev Bypass | **PASSED** | Unregistered and bypassed on localhost, prevents false offline fallback |
 | Frontend & PWA | Production Private Route Exclusions | **PASSED** | `/login`, `/dashboard`, `/dashboard/*`, `/gallery`, `/gallery/*`, `/guest`, `/guest/*`, `/api/*` excluded |
@@ -126,7 +128,6 @@ This document records the exact state of the project, verified commits, active b
 
 ## 5. Next Immediate Action
 
-1. Review and open PR for `feat/fix-guest-photo-authorization` against `feat/secure-guest-qr-access-mvp`.
-2. Run `npm run build` in an environment with access to `fonts.googleapis.com` (or Vercel CI) to confirm full Next.js production bundle output.
-3. Human real-world test for Two-person / Duo search mode and live webcam guest selfie.
-4. Proceed to staging deployment planning (Vercel for frontend, Render/Cloud Run for FastAPI backend).
+1. Verify GitHub CI status and review/merge PR for `feat/fix-guest-photo-authorization` into `feat/secure-guest-qr-access-mvp` (owner approval required).
+2. Human real-world test for Two-person / Duo search mode and live webcam guest selfie.
+3. Proceed to staging deployment planning (Vercel for frontend, Render/Cloud Run for FastAPI backend).
