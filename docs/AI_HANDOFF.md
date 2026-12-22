@@ -132,6 +132,7 @@ This document records the exact state of the project, verified commits, active b
 
 ## 5. Next Immediate Action
 
-1. Verify GitHub CI status and review/merge PR for `feat/fix-guest-photo-authorization` into `feat/secure-guest-qr-access-mvp` (owner approval required).
-2. Human real-world test for Two-person / Duo search mode and live webcam guest selfie.
-3. Proceed to staging deployment planning (Vercel for frontend, Render/Cloud Run for FastAPI backend).
+1. Review `docs/RELEASE_READINESS.md` and approve branch consolidation path (rollup PR `feat/fix-guest-photo-authorization` → `main` or sequential merge #2→#7).
+2. Fix P1 ESLint runtime issue (`stopCameraTracks` order in `gallery/[id]/page.tsx:166`).
+3. Human real-world test for Guest QR Portal and Two-person / Duo search mode.
+4. Approve private HTTPS staging hosting (**Vercel** frontend + **Render Standard + Persistent Disk** backend).
