@@ -16,7 +16,11 @@ This document records the exact state of the project, verified commits, active b
 | **Camera & Duo Search Branch** | `feat/camera-duo-search-and-session-persistence` (Commit SHA: `2981b55`) |
 | **Service Worker & PWA Offline Fix Branch** | `feat/fix-pwa-service-worker-offline-and-dev-bypass` (Commit SHA: `af1056f`) |
 | **Guest QR Access MVP Branch** | `feat/secure-guest-qr-access-mvp` (Commit SHA: `3bd3b17`) |
-| **Guest Photo Auth Fix Branch** | `feat/fix-guest-photo-authorization` (Current active feature branch — Phase 1 Backend complete) |
+| **Guest Photo Auth Fix Branch** | `feat/fix-guest-photo-authorization` (Commit SHA: `d66a00b` — PR #7) |
+| **Open Pull Request** | https://github.com/divyasomaiya/clickworthy-app/pull/7 (`feat/fix-guest-photo-authorization` → `feat/secure-guest-qr-access-mvp`) |
+| **GitHub CI (`d66a00b`)** | **PASSED** (`backend-tests`: success, `frontend-build`: success) — https://github.com/divyasomaiya/clickworthy-app/actions/runs/51131727306 |
+| **Notion Project HQ** | https://app.notion.com/p/43e8373bc01181339cdec7b6331a9f5a |
+| **Documentation Rule** | Mandatory three-location sync (Local Markdown + GitHub Remote + Existing Notion HQ); sign Notion updates **`Updated by Antigravity`** / **`Updated by GPT`** |
 | **Active PR Target** | `feat/secure-guest-qr-access-mvp` |
 
 ---
