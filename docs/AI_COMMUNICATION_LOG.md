@@ -277,3 +277,14 @@ This file records chronologically ordered, concise entries for key decisions, qu
   - `npm run build`: **PASSED** (0 errors, 9/9 routes).
   - `npm run lint`: **16 errors, 17 warnings** (down from 18E/17W; remaining are 15 `no-explicit-any` + 1 `set-state-in-effect` in `gallery/[id]`).
 - **No merges, purchases, billable resources, or public deployments performed.**
+
+---
+
+### [2026-12-24 00:41 IST] Antigravity — Phase 6: Benchmarking & Cloudflare Compatibility
+- **Agent**: Antigravity
+- **CI Status (`10734f9`)**: `push` run `51414985145` **`completed success`**; PR runs `51415044905` & `51415001080` were `in_progress` at check time.
+- **Measured Local Benchmarks** (8 CPUs, Python `3.10.11`, Windows 10):
+  - OpenCV YuNet + SFace (100 synthetic 640×480 faces): `7.305s` total (`73.05 ms/photo`, `821.4 photos/min`, `1.07 MB` Python traced peak heap).
+  - FAISS `IndexFlatL2` 1k/5k/10k vectors (10 threads × 20 queries): index `500 KB` / `2.5 MB` / `5.0 MB`, restart recovery `19.97` / `27.38` / `22.54 ms`, search p95 `2.95` / `1.94` / `1.90 ms`.
+- **Docs**: Saved `docs/PHASE6_BENCHMARK_AND_CLOUDFLARE.md` covering Docker evaluation, Workers/Containers compatibility, Cloudflare Tunnel + Access plan, and remaining React issues.
+- **No merges, purchases, deletions, or public deployments performed.**
