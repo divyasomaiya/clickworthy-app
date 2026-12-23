@@ -260,3 +260,20 @@ This file records chronologically ordered, concise entries for key decisions, qu
   - Documented private HTTPS staging requirements and hosting comparison (Vercel + Render Standard w/ Persistent Disk recommended for initial staging).
   - Created `docs/RELEASE_READINESS.md` and synced across GitHub and Notion HQ (`Updated by Antigravity`).
 - **No merges, branch deletions, purchases, or public deployments performed.**
+
+---
+
+### [2026-12-24 00:38 IST] Antigravity — Phase 5: Foundation Stabilization, Expanded Requirements & Cloudflare-First Evaluation
+- **Agent**: Antigravity
+- **Code Fixes**:
+  - Fixed P1 `react-hooks/immutability` in `frontend/src/app/gallery/[id]/page.tsx`: moved `stopCameraTracks` above `useEffect` and backed it with `cameraStreamRef` so unmount always stops active tracks.
+  - Fixed P2 `react-hooks/set-state-in-effect` in `frontend/src/app/guest/[id]/page.tsx`: derived missing-token error in render instead of setting state synchronously inside `useEffect`.
+- **Documentation Added**:
+  - `docs/CLOUDFLARE_AND_HOSTING_EVAL.md` (plain-language Cloudflare evaluation + Oracle Always Free, Cloud Run, Railway, Render, Vercel comparison; Cloudflare account direct inspection marked unverified due to no API token).
+  - `docs/EXPANDED_REQUIREMENTS.md` (future requirements inventory consolidated from owner/GPT 2026-12-23 updates).
+  - `docs/CAPACITY_AND_BENCHMARK_PLAN.md` (reproducible benchmark design for 1k/5k/10k/50k photos — planned, not yet executed).
+- **Verification**:
+  - `npx tsc --noEmit`: **PASSED** (0 errors).
+  - `npm run build`: **PASSED** (0 errors, 9/9 routes).
+  - `npm run lint`: **16 errors, 17 warnings** (down from 18E/17W; remaining are 15 `no-explicit-any` + 1 `set-state-in-effect` in `gallery/[id]`).
+- **No merges, purchases, billable resources, or public deployments performed.**

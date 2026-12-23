@@ -34,7 +34,8 @@ Track project tasks, ownership, and status across AI sessions.
 | **Guest Photo Auth Fix (Phase 1 — Backend)** | Search-derived `guest_photo_access` JWT grants, header-only photo delivery, Google Drive `owner_id` propagation, no-store/no-referrer headers, and negative auth regression tests. | Commit `2469e1d` | 2026-12-22 |
 | **Guest Photo Auth Fix (Phase 2 — Frontend & Hardening)** | In-memory `photo_grant` Bearer blob fetch/download in `/guest/[id]`, object URL cleanup, blocking guest grants from `get_current_user` photographer endpoints (403), 17/17 `pytest`, `tsc --noEmit` 0 errors, unauthenticated browser E2E. | Commit `094da21` | 2026-12-22 |
 | **Phase 3 — Production Build Fix & Docs Sync** | Replaced `next/font/google` with `next/font/local` (`inter-latin-wght-normal.woff2` + SIL OFL 1.1 `LICENSE.txt`), `npm run build` PASS (9/9 routes), production `next start` smoke test PASS, Notion + GitHub sync. | Commit `d66a00b` / PR #7 | 2026-12-22 |
-| **Phase 4 — Release Readiness & Consolidation Plan** | Full branch/PR/CI audit, ESLint 18E/17W classification, private HTTPS staging & hosting cost comparison saved in `docs/RELEASE_READINESS.md`, synced to Notion. | Branch `feat/fix-guest-photo-authorization` | 2026-12-22 |
+| **Phase 4 — Release Readiness & Consolidation Plan** | Full branch/PR/CI audit, ESLint 18E/17W classification, private HTTPS staging & hosting cost comparison saved in `docs/RELEASE_READINESS.md`, synced to Notion. | Commit `fd50782` | 2026-12-22 |
+| **Phase 5 — Foundation Stabilization & Cloudflare-First Eval** | Fixed P1 `stopCameraTracks` ref/order (`gallery/[id]`) and P2 `set-state-in-effect` (`guest/[id]`), ESLint reduced to 16E/17W, `tsc` + `next build` PASS (9/9 routes). Added `CLOUDFLARE_AND_HOSTING_EVAL.md`, `EXPANDED_REQUIREMENTS.md`, `CAPACITY_AND_BENCHMARK_PLAN.md`. | Branch `feat/fix-guest-photo-authorization` | 2026-12-24 |
 
 ---
 

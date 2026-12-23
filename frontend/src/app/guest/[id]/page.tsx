@@ -83,8 +83,6 @@ export default function GuestPortalPage({
   // Validate guest access token and fetch event info
   useEffect(() => {
     if (!token) {
-      setAccessError("No guest access token was provided. Please scan the event QR code or use the official link provided by your photographer.");
-      setLoadingInfo(false);
       return;
     }
 
@@ -454,7 +452,7 @@ export default function GuestPortalPage({
   };
 
   // Loading State
-  if (loadingInfo) {
+  if (token && loadingInfo) {
     return (
       <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4">
         <div className="text-center">
@@ -466,7 +464,11 @@ export default function GuestPortalPage({
   }
 
   // Access Error State
-  if (accessError || !eventInfo) {
+  const effectiveAccessError = !token
+    ? "No guest access token was provided. Please scan the event QR code or use the official link provided by your photographer."
+    : accessError;
+
+  if (effectiveAccessError || !eventInfo) {
     return (
       <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4">
         <div className="max-w-md w-full bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center shadow-xl">
@@ -475,7 +477,7 @@ export default function GuestPortalPage({
           </div>
           <h1 className="text-xl font-bold text-white mb-2">Guest Access Inactive</h1>
           <p className="text-slate-400 text-sm mb-6 leading-relaxed">
-            {accessError || "The link or QR code you scanned is no longer valid."}
+            {effectiveAccessError || "The link or QR code you scanned is no longer valid."}
           </p>
           <div className="p-4 bg-slate-800/60 rounded-xl text-xs text-slate-400 border border-slate-700/60 text-left">
             <p className="font-semibold text-slate-300 mb-1">What can I do?</p>

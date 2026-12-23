@@ -118,7 +118,7 @@ This document records the exact state of the project, verified commits, active b
 | Backend | Upload Firestore Failure Detection | **PASSED** | Rejects 500 on metadata failure, returns indexing_status "processing" |
 | Frontend | `npx tsc --noEmit` | **PASSED** | 0 TypeScript errors across all files including `/guest/[id]` |
 | Frontend | `npm run build` | **PASSED** | 0 errors across all 9 routes using local `Inter` WOFF2 (`next/font/local`, SIL OFL 1.1) |
-| Frontend | `npm run lint` | **FAILED (Pre-existing)** | 35 issues (18 errors, 17 warnings) across frontend files (no-explicit-any, set-state-in-effect, img-element) |
+| Frontend | `npm run lint` | **FAILED (Pre-existing)** | 33 issues (16 errors, 17 warnings — down from 18E/17W after fixing P1 `stopCameraTracks` and P2 `guest/[id]` effect) |
 | Frontend & Guest E2E | Unauthenticated Guest Portal Browser Test | **PASSED (with sandbox limits)** | Consent flow, selfie upload, `blob:` thumbnail/modal render via Bearer grant, full download (`11846` B), unmatched photo 401 |
 | Frontend | Production-Mode Smoke Test (`next start`) | **PASSED** | HTTP 200 on `/guest/[id]`, local WOFF2 served (`200 OK`), 0 failed requests, 0 console errors |
 | Frontend | Session Persistence across refresh/tab | **PASSED** | Silent `authStateReady()` token recovery without Google popup |
