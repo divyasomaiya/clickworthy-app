@@ -288,3 +288,13 @@ This file records chronologically ordered, concise entries for key decisions, qu
   - FAISS `IndexFlatL2` 1k/5k/10k vectors (10 threads × 20 queries): index `500 KB` / `2.5 MB` / `5.0 MB`, restart recovery `19.97` / `27.38` / `22.54 ms`, search p95 `2.95` / `1.94` / `1.90 ms`.
 - **Docs**: Saved `docs/PHASE6_BENCHMARK_AND_CLOUDFLARE.md` covering Docker evaluation, Workers/Containers compatibility, Cloudflare Tunnel + Access plan, and remaining React issues.
 - **No merges, purchases, deletions, or public deployments performed.**
+
+---
+
+### [2026-12-24 00:44 IST] Antigravity — Phase 7: Private HTTPS Staging & Real Resource Measurement
+- **Agent**: Antigravity
+- **Tooling Check**: `cloudflared`, `docker`, and `psutil` not installed locally; Cloudflare account not accessible (no API token/MCP). Used Win32 `psapi.GetProcessMemoryInfo` for exact native RSS.
+- **Measured Native RSS**: Idle `40.8 MB` → Models loaded `106.1 MB` (peak `180.3 MB`) → 12 MP inference `283.4 MB` (peak `383.4 MB`) → FAISS 10k `293.7 MB` (peak `383.4 MB`).
+- **12 MP Multi-Face Throughput**: 25 × 4000×3000 JPEGs × 3 faces (75 faces) = `12.017s` wall (`480.7 ms/photo`, `124.8 photos/min`, `48.875s` CPU).
+- **10k FAISS Concurrent Search**: 10 threads × 25 queries (250 total) = p50 `0.866 ms`, p95 `9.137 ms`.
+- **Docs**: Saved `docs/PHASE7_STAGING_AND_RSS.md` with mobile HTTPS Cloudflare Tunnel + Access steps. No paid resources, merges, or public deployments.
