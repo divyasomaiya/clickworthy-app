@@ -87,6 +87,11 @@ async def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(s
     # First attempt to verify as a standard JWT from our backend
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        if payload.get("scope") in ("guest_access", "guest_photo_access") or payload.get("sub") in ("guest", "guest_photo_grant"):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Guest access grants cannot authenticate to photographer endpoints."
+            )
         user_id: str = payload.get("sub")
         if user_id is None:
             raise HTTPException(status_code=401, detail="Invalid token")

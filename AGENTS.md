@@ -59,3 +59,20 @@ At the start of every session or task:
    - Update `docs/AI_HANDOFF.md` with latest commit SHA and verified test results.
    - Update `docs/TASK_BOARD.md` with current task status.
    - Append a concise, dated entry to `docs/AI_COMMUNICATION_LOG.md`.
+
+---
+
+## 4. Mandatory Three-Location Documentation Rule
+
+Every meaningful task, bug fix, feature implementation, test, architectural decision, or deployment must be kept synchronized across all three locations before being considered documentation-complete:
+
+1. **Local project Markdown files** (`AGENTS.md`, `docs/AI_HANDOFF.md`, `docs/TASK_BOARD.md`, `docs/AI_COMMUNICATION_LOG.md`, and relevant technical/history docs).
+2. **GitHub remote repository** (`https://github.com/divyasomaiya/clickworthy-app` — committed and pushed; use `git -c http.sslBackend=openssl push` if Windows Schannel fails, never disable SSL verification).
+3. **Existing shared Notion Project HQ** (`https://app.notion.com/p/43e8373bc01181339cdec7b6331a9f5a` and its 11 child pages — do not create duplicate pages).
+
+### Rules:
+- Verify synchronization across all three locations and explicitly record any failed or pending sync.
+- Do not unnecessarily rewrite unchanged files, duplicate Notion pages, erase historical records, or expose secrets/credentials/private guest photos/biometric data.
+- **Notion Attribution Rule**: Every Notion update must clearly indicate who made the update:
+  - Antigravity writes: **`Updated by Antigravity`**
+  - ChatGPT writes: **`Updated by GPT`**

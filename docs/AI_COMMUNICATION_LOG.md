@@ -198,3 +198,103 @@ This file records chronologically ordered, concise entries for key decisions, qu
     - Backend test suite: **16/16 passed** via `pytest -o pythonpath=.` (including new tests for metadata write failure and guest token lifecycle/security).
     - Frontend build: **Passed with 0 errors** (`npm run build`) compiling all 9 routes.
     - Pushed to feature branch `feat/secure-guest-qr-access-mvp`.
+
+---
+
+### [2026-12-22 23:16] Antigravity — Guest Photo Authorization Fix (Phase 1 — Backend Complete)
+- **Agent**: Antigravity
+- **Security Gap Addressed**:
+  - `GET /api/guest/{event_id}/photo/{photo_id}` previously accepted the general event QR token and did not verify whether `photo_id` was in that guest's matched selfie-search results.
+- **Backend Fixes Implemented (`feat/fix-guest-photo-authorization`)**:
+  - Integrated `create_photo_access_grant()` into `POST /api/guest/{event_id}/search`, issuing a short-lived (2-hour) `guest_photo_access` JWT bound to `event_id`, `guest_access_token_id`, and the exact `allowed_photos` list from the FAISS search.
+  - Removed `?token=...` from `photo_url` in search results and returned `photo_grant` separately.
+  - Updated `GET /api/guest/{event_id}/photo/{photo_id}` to require `Authorization: Bearer <grant>` (or `X-Guest-Photo-Grant`) and validate via `verify_photo_access_grant()`, rejecting unmatched photos (403), wrong-event photos (403), general QR tokens used as grants (403), expired grants (401), and revoked grants (403).
+  - Passed `owner_id=event_data.get("photographer_id")` to `storage_manager.get_provider(...).get_file_path(...)` for Google Drive-backed photos.
+  - Added `Cache-Control: no-store, no-cache, must-revalidate, private`, `Pragma: no-cache`, `Expires: 0`, and `Referrer-Policy: no-referrer` response headers.
+  - Added `test_guest_photo_authorization_and_negative_cases` in `backend/tests/test_api.py`.
+- **Verification**:
+  - Python syntax check (`py_compile`) passed.
+  - Targeted guest tests (`pytest -o pythonpath=. -k "guest"`): **2/2 passed** in 31.44s.
+- **Remaining Work**:
+  - Phase 2: Update `frontend/src/app/guest/[id]/page.tsx` to pass `photo_grant` via `Authorization: Bearer` header when loading and downloading matched photos, then run full `pytest` and `npm run build`.
+
+---
+
+### [2026-12-22 23:30] Antigravity — Guest Photo Authorization Fix (Phase 2 — Frontend & Hardening Complete)
+- **Agent**: Antigravity
+- **Actions Implemented**:
+  - Updated `frontend/src/app/guest/[id]/page.tsx`:
+    - Consumes `photo_grant` into React state only (never `localStorage`, `sessionStorage`, or URLs).
+    - Fetches thumbnails, enlarged modal previews, and original downloads via `fetch` with `Authorization: Bearer ${photoGrant}` and `cache: "no-store"`, rendering via temporary `blob:` object URLs.
+    - Clears `photoGrant`, `searchResults`, and revokes all `blob:` object URLs on new search, reset, and unmount.
+    - Handles 401/403 expired/revoked grant errors with inline alerts.
+  - Hardened `backend/app/core/auth.py` (`get_current_user`) to explicitly reject `guest_access` and `guest_photo_access` tokens with HTTP `403` on all photographer-only endpoints, with regression assertions added to `backend/tests/test_api.py`.
+- **Verification**:
+  - Full backend `pytest -o pythonpath=.`: **17/17 passed** in 91.07s.
+  - Frontend `npx tsc --noEmit`: **Passed** (0 errors).
+  - Frontend `npm run build`: Failed solely on `next/font/google` fetching `Inter` from `https://fonts.googleapis.com` due to environment TLS/network restriction.
+  - Unauthenticated browser E2E test (`http://localhost:3000/guest/...`): Verified consent flow, selfie upload search, `blob:` thumbnail/modal rendering, full JPEG download (`11846` bytes), and `401` rejection on unmatched photo without grant.
+
+---
+
+### [2026-12-22 23:37] Antigravity — Phase 3: Production Build Fix & Documentation Sync
+- **Agent**: Antigravity
+- **Reason**: Resolve the `next/font/google` Inter build-time network failure without disabling TLS or adding external font dependencies, run full build/typecheck/lint/smoke checks, create PR against `feat/secure-guest-qr-access-mvp`, and sync Notion HQ + GitHub Markdown.
+- **Changes**:
+  - Added `@fontsource-variable/inter` and bundled `frontend/src/app/fonts/inter-latin-wght-normal.woff2` with SIL Open Font License 1.1 (`frontend/src/app/fonts/LICENSE.txt`).
+  - Updated `frontend/src/app/layout.tsx` to use `next/font/local` (`weight: "100 900"`, `display: "swap"`), preserving Inter typography and layout.
+- **Verification**:
+  - `npm run build`: **PASSED** (0 errors, all 9 routes compiled).
+  - `npx tsc --noEmit`: **PASSED** (0 errors).
+  - `npm run lint`: **FAILED** with 35 pre-existing issues (18 errors, 17 warnings across frontend files).
+  - Production-mode smoke test (`next start --port 3001`): Guest portal returned HTTP 200, served local WOFF2 font (`200 OK`), 0 failed network requests, 0 console errors.
+
+---
+
+### [2026-12-22 23:43 IST] Antigravity — Phase 4: Release Readiness & Branch Consolidation Plan
+- **Agent**: Antigravity
+- **Actions Completed**:
+  - Inspected all 11 GitHub branches, 7 PRs, commit ancestry, and recent CI runs (`84466ae`, `d66a00b`, `094da21`, `2469e1d`, `b50a050`, `3bd3b17`, `af1056f`, `2981b55` — all `completed success`).
+  - Identified latest complete branch: `feat/fix-guest-photo-authorization` (`84466ae`); flagged PR #5 (`feat/fix-dslr-photo-uploads` → `main`) as wrong base branch, `docs/shared-ai-coordination-system` (`0a65ede`) as superseded, and PR #1 (`6299198`) as closed/redundant.
+  - Classified all 18 ESLint errors and 17 warnings by priority (`gallery/[id]/page.tsx:166` `react-hooks/immutability` flagged as P1 runtime cleanup before staging).
+  - Documented private HTTPS staging requirements and hosting comparison (Vercel + Render Standard w/ Persistent Disk recommended for initial staging).
+  - Created `docs/RELEASE_READINESS.md` and synced across GitHub and Notion HQ (`Updated by Antigravity`).
+- **No merges, branch deletions, purchases, or public deployments performed.**
+
+---
+
+### [2026-12-24 00:38 IST] Antigravity — Phase 5: Foundation Stabilization, Expanded Requirements & Cloudflare-First Evaluation
+- **Agent**: Antigravity
+- **Code Fixes**:
+  - Fixed P1 `react-hooks/immutability` in `frontend/src/app/gallery/[id]/page.tsx`: moved `stopCameraTracks` above `useEffect` and backed it with `cameraStreamRef` so unmount always stops active tracks.
+  - Fixed P2 `react-hooks/set-state-in-effect` in `frontend/src/app/guest/[id]/page.tsx`: derived missing-token error in render instead of setting state synchronously inside `useEffect`.
+- **Documentation Added**:
+  - `docs/CLOUDFLARE_AND_HOSTING_EVAL.md` (plain-language Cloudflare evaluation + Oracle Always Free, Cloud Run, Railway, Render, Vercel comparison; Cloudflare account direct inspection marked unverified due to no API token).
+  - `docs/EXPANDED_REQUIREMENTS.md` (future requirements inventory consolidated from owner/GPT 2026-12-23 updates).
+  - `docs/CAPACITY_AND_BENCHMARK_PLAN.md` (reproducible benchmark design for 1k/5k/10k/50k photos — planned, not yet executed).
+- **Verification**:
+  - `npx tsc --noEmit`: **PASSED** (0 errors).
+  - `npm run build`: **PASSED** (0 errors, 9/9 routes).
+  - `npm run lint`: **16 errors, 17 warnings** (down from 18E/17W; remaining are 15 `no-explicit-any` + 1 `set-state-in-effect` in `gallery/[id]`).
+- **No merges, purchases, billable resources, or public deployments performed.**
+
+---
+
+### [2026-12-24 00:41 IST] Antigravity — Phase 6: Benchmarking & Cloudflare Compatibility
+- **Agent**: Antigravity
+- **CI Status (`10734f9`)**: `push` run `51414985145` **`completed success`**; PR runs `51415044905` & `51415001080` were `in_progress` at check time.
+- **Measured Local Benchmarks** (8 CPUs, Python `3.10.11`, Windows 10):
+  - OpenCV YuNet + SFace (100 synthetic 640×480 faces): `7.305s` total (`73.05 ms/photo`, `821.4 photos/min`, `1.07 MB` Python traced peak heap).
+  - FAISS `IndexFlatL2` 1k/5k/10k vectors (10 threads × 20 queries): index `500 KB` / `2.5 MB` / `5.0 MB`, restart recovery `19.97` / `27.38` / `22.54 ms`, search p95 `2.95` / `1.94` / `1.90 ms`.
+- **Docs**: Saved `docs/PHASE6_BENCHMARK_AND_CLOUDFLARE.md` covering Docker evaluation, Workers/Containers compatibility, Cloudflare Tunnel + Access plan, and remaining React issues.
+- **No merges, purchases, deletions, or public deployments performed.**
+
+---
+
+### [2026-12-24 00:44 IST] Antigravity — Phase 7: Private HTTPS Staging & Real Resource Measurement
+- **Agent**: Antigravity
+- **Tooling Check**: `cloudflared`, `docker`, and `psutil` not installed locally; Cloudflare account not accessible (no API token/MCP). Used Win32 `psapi.GetProcessMemoryInfo` for exact native RSS.
+- **Measured Native RSS**: Idle `40.8 MB` → Models loaded `106.1 MB` (peak `180.3 MB`) → 12 MP inference `283.4 MB` (peak `383.4 MB`) → FAISS 10k `293.7 MB` (peak `383.4 MB`).
+- **12 MP Multi-Face Throughput**: 25 × 4000×3000 JPEGs × 3 faces (75 faces) = `12.017s` wall (`480.7 ms/photo`, `124.8 photos/min`, `48.875s` CPU).
+- **10k FAISS Concurrent Search**: 10 threads × 25 queries (250 total) = p50 `0.866 ms`, p95 `9.137 ms`.
+- **Docs**: Saved `docs/PHASE7_STAGING_AND_RSS.md` with mobile HTTPS Cloudflare Tunnel + Access steps. No paid resources, merges, or public deployments.

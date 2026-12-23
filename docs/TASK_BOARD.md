@@ -30,7 +30,14 @@ Track project tasks, ownership, and status across AI sessions.
 | **Two-Person / Duo Face Search** | Duo search supporting both "Together" (distinct faces) and "Either" modes, dual or single reference photo. | NOT TESTED (Human) | 2026-11-18 |
 | **Session Persistence** | Automatic silent session renewal via `authStateReady()` preventing redundant Google login popups on reload/tab open. | User-Verified PASS | 2026-11-18 |
 | **Localhost SW Dev Bypass & Offline Fix** | Safely unregister and bypass service worker on localhost; exclude `/login`, `/dashboard`, `/gallery`, `/api` in production; bump cache to v2. | Commit `af1056f` | 2026-11-18 |
-| **Secure Guest QR Access MVP** | Event-scoped QR code, biometric consent gate, scoped FAISS search, rate limiting, and distinguishing upload success from indexing completion. | Branch `feat/secure-guest-qr-access-mvp` | 2026-12-01 |
+| **Secure Guest QR Access MVP** | Event-scoped QR code, biometric consent gate, scoped FAISS search, rate limiting, and distinguishing upload success from indexing completion. | Commit `3bd3b17` | 2026-11-18 |
+| **Guest Photo Auth Fix (Phase 1 — Backend)** | Search-derived `guest_photo_access` JWT grants, header-only photo delivery, Google Drive `owner_id` propagation, no-store/no-referrer headers, and negative auth regression tests. | Commit `2469e1d` | 2026-12-22 |
+| **Guest Photo Auth Fix (Phase 2 — Frontend & Hardening)** | In-memory `photo_grant` Bearer blob fetch/download in `/guest/[id]`, object URL cleanup, blocking guest grants from `get_current_user` photographer endpoints (403), 17/17 `pytest`, `tsc --noEmit` 0 errors, unauthenticated browser E2E. | Commit `094da21` | 2026-12-22 |
+| **Phase 3 — Production Build Fix & Docs Sync** | Replaced `next/font/google` with `next/font/local` (`inter-latin-wght-normal.woff2` + SIL OFL 1.1 `LICENSE.txt`), `npm run build` PASS (9/9 routes), production `next start` smoke test PASS, Notion + GitHub sync. | Commit `d66a00b` / PR #7 | 2026-12-22 |
+| **Phase 4 — Release Readiness & Consolidation Plan** | Full branch/PR/CI audit, ESLint 18E/17W classification, private HTTPS staging & hosting cost comparison saved in `docs/RELEASE_READINESS.md`, synced to Notion. | Commit `fd50782` | 2026-12-22 |
+| **Phase 5 — Foundation Stabilization & Cloudflare-First Eval** | Fixed P1 `stopCameraTracks` ref/order (`gallery/[id]`) and P2 `set-state-in-effect` (`guest/[id]`), ESLint reduced to 16E/17W, `tsc` + `next build` PASS (9/9 routes). Added `CLOUDFLARE_AND_HOSTING_EVAL.md`, `EXPANDED_REQUIREMENTS.md`, `CAPACITY_AND_BENCHMARK_PLAN.md`. | Commit `10734f9` / PR #8 | 2026-12-24 |
+| **Phase 6 — Local AI Benchmarks & Cloudflare Compatibility** | Measured YuNet/SFace 100 photos (`73.05 ms/photo`, `821.4 photos/min`) and FAISS 1k/5k/10k vectors (`p95 < 3 ms`, recovery `20–27 ms`, `5 MB` @ 10k). Assessed `Dockerfile`, Workers/Containers, and Tunnel+Access plan in `docs/PHASE6_BENCHMARK_AND_CLOUDFLARE.md`. | Commit `0943d48` | 2026-12-24 |
+| **Phase 7 — Native RSS Benchmark & Mobile Staging Guide** | Measured true Windows native RSS (`40.8 MB` idle → `106.1 MB` models → `383.4 MB` peak @ 12 MP 3-face) + 12 MP throughput (`124.8 photos/min`) + 10k FAISS search (`p95 9.14 ms`). Saved mobile HTTPS Tunnel+Access steps in `docs/PHASE7_STAGING_AND_RSS.md`. | Branch `feat/fix-guest-photo-authorization` | 2026-12-24 |
 
 ---
 
@@ -38,7 +45,7 @@ Track project tasks, ownership, and status across AI sessions.
 
 | Task | Description | Assigned / Notes |
 | :--- | :--- | :--- |
-| **Guest QR Access PR & Real-world Test** | Pushing verified changes to `feat/secure-guest-qr-access-mvp` and opening PR against `feat/fix-pwa-service-worker-offline-and-dev-bypass`. | Antigravity |
+| **Guest Photo Auth Fix PR & CI Verification** | PR from `feat/fix-guest-photo-authorization` against `feat/secure-guest-qr-access-mvp`, CI check, and owner acceptance. | Antigravity |
 
 ---
 

@@ -15,8 +15,13 @@ This document records the exact state of the project, verified commits, active b
 | **DSLR Photo Upload Branch** | `feat/fix-dslr-photo-uploads` (Commit SHA: `fd1e35d`) |
 | **Camera & Duo Search Branch** | `feat/camera-duo-search-and-session-persistence` (Commit SHA: `2981b55`) |
 | **Service Worker & PWA Offline Fix Branch** | `feat/fix-pwa-service-worker-offline-and-dev-bypass` (Commit SHA: `af1056f`) |
-| **Guest QR Access MVP Branch** | `feat/secure-guest-qr-access-mvp` (Current active feature branch) |
-| **Active PR Target** | `feat/fix-pwa-service-worker-offline-and-dev-bypass` |
+| **Guest QR Access MVP Branch** | `feat/secure-guest-qr-access-mvp` (Commit SHA: `3bd3b17`) |
+| **Guest Photo Auth Fix Branch** | `feat/fix-guest-photo-authorization` (Commit SHA: `d66a00b` — PR #7) |
+| **Open Pull Request** | https://github.com/divyasomaiya/clickworthy-app/pull/7 (`feat/fix-guest-photo-authorization` → `feat/secure-guest-qr-access-mvp`) |
+| **GitHub CI (`d66a00b`)** | **PASSED** (`backend-tests`: success, `frontend-build`: success) — https://github.com/divyasomaiya/clickworthy-app/actions/runs/51131727306 |
+| **Notion Project HQ** | https://app.notion.com/p/43e8373bc01181339cdec7b6331a9f5a |
+| **Documentation Rule** | Mandatory three-location sync (Local Markdown + GitHub Remote + Existing Notion HQ); sign Notion updates **`Updated by Antigravity`** / **`Updated by GPT`** |
+| **Active PR Target** | `feat/secure-guest-qr-access-mvp` |
 
 ---
 
@@ -102,15 +107,20 @@ This document records the exact state of the project, verified commits, active b
 ### Automated Automated & Platform Tests
 | Scope | Test | Result | Notes |
 | :--- | :--- | :--- | :--- |
-| Backend | `pytest` test suite | **PASSED** (16/16) | AI integration, core endpoints, duo search, upload error handling & guest QR access |
+| Backend | `pytest` test suite | **PASSED** (17/17) | AI integration, core endpoints, duo search, upload error handling, guest QR access & negative photo-grant auth |
 | Backend | `/health` check | **PASSED** | Returns `{"status": "healthy"}` |
 | Backend | `/docs` Swagger check | **PASSED** | HTTP 200 OK |
 | Backend | API Endpoint Verification Suite | **PASSED** (12/12) | Auth, events, photos, uploads, downloads verified |
 | Backend & AI | DSLR & Batch Upload Verification | **PASSED** (9/9) | WhatsApp (<1MB), DSLR (35MB), 5-image batch, 413 rejection, download parity |
 | Backend & AI | Duo Face Search API (Together & Either) | **PASSED** | Single-photo (>=2 faces) and dual-photo duo search, distinct face constraint |
 | Backend & AI | Guest QR Access Lifecycle & Security Suite | **PASSED** | Token generation, wrong event rejection, expired/revoked check, consent gate, scoped FAISS search |
+| Backend & Security | Guest Photo-Specific Grant & Negative Auth Suite | **PASSED** (17/17 full suite) | Unmatched 403, wrong event 403, QR-as-grant 403, expired 401, revoked 403, photographer-only endpoints 403, Drive owner_id, no-store headers |
 | Backend | Upload Firestore Failure Detection | **PASSED** | Rejects 500 on metadata failure, returns indexing_status "processing" |
-| Frontend | `npm run build` | **PASSED** | 0 TypeScript or lint errors, all 9 routes (including `/guest/[id]`) compiled |
+| Frontend | `npx tsc --noEmit` | **PASSED** | 0 TypeScript errors across all files including `/guest/[id]` |
+| Frontend | `npm run build` | **PASSED** | 0 errors across all 9 routes using local `Inter` WOFF2 (`next/font/local`, SIL OFL 1.1) |
+| Frontend | `npm run lint` | **FAILED (Pre-existing)** | 33 issues (16 errors, 17 warnings — down from 18E/17W after fixing P1 `stopCameraTracks` and P2 `guest/[id]` effect) |
+| Frontend & Guest E2E | Unauthenticated Guest Portal Browser Test | **PASSED (with sandbox limits)** | Consent flow, selfie upload, `blob:` thumbnail/modal render via Bearer grant, full download (`11846` B), unmatched photo 401 |
+| Frontend | Production-Mode Smoke Test (`next start`) | **PASSED** | HTTP 200 on `/guest/[id]`, local WOFF2 served (`200 OK`), 0 failed requests, 0 console errors |
 | Frontend | Session Persistence across refresh/tab | **PASSED** | Silent `authStateReady()` token recovery without Google popup |
 | Frontend & PWA | Localhost Service Worker Dev Bypass | **PASSED** | Unregistered and bypassed on localhost, prevents false offline fallback |
 | Frontend & PWA | Production Private Route Exclusions | **PASSED** | `/login`, `/dashboard`, `/dashboard/*`, `/gallery`, `/gallery/*`, `/guest`, `/guest/*`, `/api/*` excluded |
@@ -122,6 +132,7 @@ This document records the exact state of the project, verified commits, active b
 
 ## 5. Next Immediate Action
 
-1. Review and test Guest QR Access workflow in real browser (`/dashboard/events/[id]` -> Copy Link / Scan QR -> `/guest/[id]?token=...`).
-2. Human real-world test for Two-person / Duo search mode.
-3. Proceed to staging deployment planning (Vercel for frontend, Render/Cloud Run for FastAPI backend).
+1. Review `docs/RELEASE_READINESS.md` and approve branch consolidation path (rollup PR `feat/fix-guest-photo-authorization` → `main` or sequential merge #2→#7).
+2. Fix P1 ESLint runtime issue (`stopCameraTracks` order in `gallery/[id]/page.tsx:166`).
+3. Human real-world test for Guest QR Portal and Two-person / Duo search mode.
+4. Approve private HTTPS staging hosting (**Vercel** frontend + **Render Standard + Persistent Disk** backend).

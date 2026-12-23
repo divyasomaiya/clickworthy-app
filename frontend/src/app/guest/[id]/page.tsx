@@ -21,6 +21,8 @@ interface GuestPhotoMatch {
   filename: string;
   match_score: number;
   photo_url: string;
+  objectUrl?: string | null;
+  loadStatus?: "loading" | "loaded" | "error";
 }
 
 interface EventPublicInfo {
@@ -48,11 +50,13 @@ export default function GuestPortalPage({
   const [consentGiven, setConsentGiven] = useState(false);
   const [consentConfirmed, setConsentConfirmed] = useState(false);
 
-  // Step 2: Reference Selfie State
+  // Step 2: Reference Selfie State & In-Memory Photo Grant
   const [selfiePhoto, setSelfiePhoto] = useState<{ file: File; previewUrl: string } | null>(null);
   const [searching, setSearching] = useState(false);
   const [searchMessage, setSearchMessage] = useState<string | null>(null);
   const [searchResults, setSearchResults] = useState<GuestPhotoMatch[] | null>(null);
+  const [photoGrant, setPhotoGrant] = useState<string | null>(null);
+  const [grantError, setGrantError] = useState<string | null>(null);
 
   // Camera Capture Modal State
   const [cameraOpen, setCameraOpen] = useState(false);
@@ -66,14 +70,19 @@ export default function GuestPortalPage({
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const photoObjectUrlsRef = useRef<string[]>([]);
+  const searchGenerationRef = useRef(0);
 
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+
+  const revokeMatchedPhotoUrls = () => {
+    photoObjectUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+    photoObjectUrlsRef.current = [];
+  };
 
   // Validate guest access token and fetch event info
   useEffect(() => {
     if (!token) {
-      setAccessError("No guest access token was provided. Please scan the event QR code or use the official link provided by your photographer.");
-      setLoadingInfo(false);
       return;
     }
 
@@ -97,7 +106,7 @@ export default function GuestPortalPage({
     verifyToken();
   }, [id, token, apiUrl]);
 
-  // Clean up object URLs and camera streams on unmount
+  // Clean up object URLs, grants, and camera streams on unmount
   useEffect(() => {
     return () => {
       if (cameraStream) {
@@ -108,6 +117,13 @@ export default function GuestPortalPage({
       }
     };
   }, [cameraStream, selfiePhoto]);
+
+  useEffect(() => {
+    return () => {
+      revokeMatchedPhotoUrls();
+      setPhotoGrant(null);
+    };
+  }, []);
 
   // Re-attach video stream when video element mounts
   useEffect(() => {
@@ -233,6 +249,122 @@ export default function GuestPortalPage({
     e.target.value = "";
   };
 
+  const loadMatchedPhotoBlobs = async (
+    matches: GuestPhotoMatch[],
+    grant: string,
+    generation: number
+  ) => {
+    await Promise.all(
+      matches.map(async (item) => {
+        try {
+          const res = await fetch(`${apiUrl}${item.photo_url}`, {
+            headers: { Authorization: `Bearer ${grant}` },
+            cache: "no-store",
+          });
+
+          if (generation !== searchGenerationRef.current) return;
+
+          if (res.status === 401 || res.status === 403) {
+            const err = await res.json().catch(() => null);
+            const detail =
+              err?.detail ||
+              "Your photo access grant has expired or been revoked. Please search again.";
+            setGrantError(detail);
+            setSearchResults((prev) =>
+              prev
+                ? prev.map((p) =>
+                    p.photo_id === item.photo_id ? { ...p, loadStatus: "error" } : p
+                  )
+                : prev
+            );
+            return;
+          }
+
+          if (!res.ok) {
+            setSearchResults((prev) =>
+              prev
+                ? prev.map((p) =>
+                    p.photo_id === item.photo_id ? { ...p, loadStatus: "error" } : p
+                  )
+                : prev
+            );
+            return;
+          }
+
+          const blob = await res.blob();
+          if (generation !== searchGenerationRef.current) return;
+
+          const url = URL.createObjectURL(blob);
+          photoObjectUrlsRef.current.push(url);
+          setSearchResults((prev) =>
+            prev
+              ? prev.map((p) =>
+                  p.photo_id === item.photo_id
+                    ? { ...p, objectUrl: url, loadStatus: "loaded" }
+                    : p
+                )
+              : prev
+          );
+          setSelectedPhoto((prev) =>
+            prev && prev.photo_id === item.photo_id
+              ? { ...prev, objectUrl: url, loadStatus: "loaded" }
+              : prev
+          );
+        } catch {
+          if (generation !== searchGenerationRef.current) return;
+          setSearchResults((prev) =>
+            prev
+              ? prev.map((p) =>
+                  p.photo_id === item.photo_id ? { ...p, loadStatus: "error" } : p
+                )
+              : prev
+          );
+        }
+      })
+    );
+  };
+
+  const handleDownloadPhoto = async (photo: GuestPhotoMatch) => {
+    if (!photoGrant) {
+      setGrantError("Photo access grant is missing or expired. Please search again.");
+      return;
+    }
+
+    try {
+      const res = await fetch(`${apiUrl}${photo.photo_url}`, {
+        headers: { Authorization: `Bearer ${photoGrant}` },
+        cache: "no-store",
+      });
+
+      if (res.status === 401 || res.status === 403) {
+        const err = await res.json().catch(() => null);
+        setGrantError(
+          err?.detail ||
+            "Your photo access grant has expired or been revoked. Please search again."
+        );
+        setSelectedPhoto(null);
+        return;
+      }
+
+      if (!res.ok) {
+        setGrantError("Failed to download photo. Please try again.");
+        return;
+      }
+
+      const blob = await res.blob();
+      const downloadUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = downloadUrl;
+      link.download = photo.filename || `photo_${photo.photo_id}.jpg`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+    } catch {
+      setGrantError("Network error downloading photo. Please check your connection.");
+    }
+  };
+
   // Perform Consented Biometric Search
   const handleExecuteSearch = async () => {
     if (!selfiePhoto) {
@@ -244,6 +376,15 @@ export default function GuestPortalPage({
       setSearchMessage("Biometric consent is required before processing.");
       return;
     }
+
+    // Clear previous results, object URLs, and grants before starting a new search
+    searchGenerationRef.current += 1;
+    const currentGeneration = searchGenerationRef.current;
+    revokeMatchedPhotoUrls();
+    setPhotoGrant(null);
+    setGrantError(null);
+    setSearchResults(null);
+    setSelectedPhoto(null);
 
     setSearching(true);
     setSearchMessage(null);
@@ -261,15 +402,33 @@ export default function GuestPortalPage({
 
       if (res.ok) {
         const data = await res.json();
-        setSearchResults(data.results || []);
-        if (!data.results || data.results.length === 0) {
+        const rawResults: GuestPhotoMatch[] = (data.results || []).map(
+          (item: GuestPhotoMatch) => ({
+            ...item,
+            objectUrl: null,
+            loadStatus: "loading" as const,
+          })
+        );
+        const receivedGrant: string | null = data.photo_grant || null;
+
+        setPhotoGrant(receivedGrant);
+        setSearchResults(rawResults);
+
+        if (rawResults.length === 0) {
           setSearchMessage("No matching photos found in this event. Try another photo with different lighting or angle.");
+        } else if (!receivedGrant) {
+          setGrantError("Server did not return a valid photo access grant. Please try searching again.");
         } else {
-          setSearchMessage(`Found ${data.results.length} photo${data.results.length > 1 ? "s" : ""} of you in this album!`);
+          setSearchMessage(`Found ${rawResults.length} photo${rawResults.length > 1 ? "s" : ""} of you in this album!`);
+          loadMatchedPhotoBlobs(rawResults, receivedGrant, currentGeneration);
         }
       } else {
         const err = await res.json().catch(() => null);
-        setSearchMessage(err?.detail || "Photo search failed. Please try again.");
+        if (res.status === 401 || res.status === 403) {
+          setAccessError(err?.detail || "This guest access link is invalid, expired, or has been revoked.");
+        } else {
+          setSearchMessage(err?.detail || "Photo search failed. Please try again.");
+        }
       }
     } catch {
       setSearchMessage("Network error searching photos. Please check your connection.");
@@ -279,16 +438,21 @@ export default function GuestPortalPage({
   };
 
   const handleResetSearch = () => {
+    searchGenerationRef.current += 1;
     if (selfiePhoto?.previewUrl) {
       URL.revokeObjectURL(selfiePhoto.previewUrl);
     }
+    revokeMatchedPhotoUrls();
     setSelfiePhoto(null);
     setSearchResults(null);
+    setPhotoGrant(null);
+    setGrantError(null);
     setSearchMessage(null);
+    setSelectedPhoto(null);
   };
 
   // Loading State
-  if (loadingInfo) {
+  if (token && loadingInfo) {
     return (
       <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4">
         <div className="text-center">
@@ -300,7 +464,11 @@ export default function GuestPortalPage({
   }
 
   // Access Error State
-  if (accessError || !eventInfo) {
+  const effectiveAccessError = !token
+    ? "No guest access token was provided. Please scan the event QR code or use the official link provided by your photographer."
+    : accessError;
+
+  if (effectiveAccessError || !eventInfo) {
     return (
       <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4">
         <div className="max-w-md w-full bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center shadow-xl">
@@ -309,7 +477,7 @@ export default function GuestPortalPage({
           </div>
           <h1 className="text-xl font-bold text-white mb-2">Guest Access Inactive</h1>
           <p className="text-slate-400 text-sm mb-6 leading-relaxed">
-            {accessError || "The link or QR code you scanned is no longer valid."}
+            {effectiveAccessError || "The link or QR code you scanned is no longer valid."}
           </p>
           <div className="p-4 bg-slate-800/60 rounded-xl text-xs text-slate-400 border border-slate-700/60 text-left">
             <p className="font-semibold text-slate-300 mb-1">What can I do?</p>
@@ -485,6 +653,13 @@ export default function GuestPortalPage({
                   {searchMessage}
                 </div>
               )}
+
+              {grantError && (
+                <div className="mt-3 p-4 rounded-xl text-xs font-medium border bg-red-950/60 border-red-800 text-red-200 flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0 text-red-400" />
+                  <span>{grantError}</span>
+                </div>
+              )}
             </div>
 
             {/* Matched Photo Gallery */}
@@ -510,26 +685,39 @@ export default function GuestPortalPage({
                       key={photo.photo_id}
                       className="group relative aspect-square bg-slate-900 rounded-xl overflow-hidden border border-slate-800 hover:border-slate-600 transition shadow"
                     >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={`${apiUrl}${photo.photo_url}`}
-                        alt={photo.filename}
-                        className="w-full h-full object-cover cursor-pointer group-hover:scale-105 transition duration-300"
-                        onClick={() => setSelectedPhoto(photo)}
-                      />
-                      <div className="absolute inset-x-0 bottom-0 p-2 bg-gradient-to-t from-black/80 to-transparent flex items-center justify-between opacity-0 group-hover:opacity-100 transition">
-                        <span className="text-[10px] text-white font-medium truncate max-w-[90px]">
-                          {photo.filename}
-                        </span>
-                        <a
-                          href={`${apiUrl}${photo.photo_url}`}
-                          download={photo.filename}
-                          className="p-1.5 bg-white/20 hover:bg-white/30 rounded-md text-white backdrop-blur-sm transition"
-                          title="Download photo"
-                        >
-                          <Download className="w-3.5 h-3.5" />
-                        </a>
-                      </div>
+                      {photo.loadStatus === "loaded" && photo.objectUrl ? (
+                        <>
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={photo.objectUrl}
+                            alt={photo.filename}
+                            className="w-full h-full object-cover cursor-pointer group-hover:scale-105 transition duration-300"
+                            onClick={() => setSelectedPhoto(photo)}
+                          />
+                          <div className="absolute inset-x-0 bottom-0 p-2 bg-gradient-to-t from-black/80 to-transparent flex items-center justify-between opacity-0 group-hover:opacity-100 transition">
+                            <span className="text-[10px] text-white font-medium truncate max-w-[90px]">
+                              {photo.filename}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleDownloadPhoto(photo)}
+                              className="p-1.5 bg-white/20 hover:bg-white/30 rounded-md text-white backdrop-blur-sm transition"
+                              title="Download photo"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </>
+                      ) : photo.loadStatus === "error" ? (
+                        <div className="w-full h-full flex flex-col items-center justify-center p-3 text-center bg-slate-900 text-slate-400">
+                          <Lock className="w-5 h-5 text-red-400 mb-1.5" />
+                          <span className="text-[11px] font-medium">Access unavailable</span>
+                        </div>
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center bg-slate-800/70 animate-pulse">
+                          <RefreshCw className="w-5 h-5 text-slate-500 animate-spin" />
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -635,21 +823,29 @@ export default function GuestPortalPage({
               >
                 <X className="w-6 h-6" />
               </button>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={`${apiUrl}${selectedPhoto.photo_url}`}
-                alt={selectedPhoto.filename}
-                className="max-h-[80vh] w-auto object-contain rounded-xl shadow-2xl border border-slate-800"
-              />
-              <div className="mt-4 flex items-center justify-between w-full px-2">
+              {selectedPhoto.objectUrl ? (
+                <>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={selectedPhoto.objectUrl}
+                    alt={selectedPhoto.filename}
+                    className="max-h-[80vh] w-auto object-contain rounded-xl shadow-2xl border border-slate-800"
+                  />
+                </>
+              ) : (
+                <div className="w-64 h-64 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-center text-slate-400 text-xs">
+                  Loading authorized preview…
+                </div>
+              )}
+              <div className="mt-4 flex items-center justify-between w-full px-2 gap-4">
                 <span className="text-sm font-medium text-slate-300">{selectedPhoto.filename}</span>
-                <a
-                  href={`${apiUrl}${selectedPhoto.photo_url}`}
-                  download={selectedPhoto.filename}
+                <button
+                  type="button"
+                  onClick={() => handleDownloadPhoto(selectedPhoto)}
                   className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold rounded-lg flex items-center gap-2 transition shadow"
                 >
                   <Download className="w-4 h-4" /> Download Full Photo
-                </a>
+                </button>
               </div>
             </div>
           </div>

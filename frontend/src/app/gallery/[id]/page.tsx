@@ -64,6 +64,7 @@ export default function ClientGallery({
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const objectUrlsRef = useRef<string[]>([]);
+  const cameraStreamRef = useRef<MediaStream | null>(null);
 
   // Hidden file input refs
   const singleFileInputRef = useRef<HTMLInputElement>(null);
@@ -157,8 +158,17 @@ export default function ClientGallery({
     }
   };
 
+  // Camera Management
+  const stopCameraTracks = () => {
+    if (cameraStreamRef.current) {
+      cameraStreamRef.current.getTracks().forEach((track) => track.stop());
+      cameraStreamRef.current = null;
+    }
+    setCameraStream(null);
+  };
+
   useEffect(() => {
-    fetchAllPhotos();
+    void fetchAllPhotos();
 
     return () => {
       objectUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
@@ -167,14 +177,6 @@ export default function ClientGallery({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
-
-  // Camera Management
-  const stopCameraTracks = () => {
-    if (cameraStream) {
-      cameraStream.getTracks().forEach((track) => track.stop());
-      setCameraStream(null);
-    }
-  };
 
   const openCameraModal = async (target: "singleRef" | "personA" | "personB") => {
     setCameraTarget(target);
@@ -199,6 +201,7 @@ export default function ClientGallery({
         audio: false,
       });
 
+      cameraStreamRef.current = stream;
       setCameraStream(stream);
       if (videoRef.current) {
         videoRef.current.srcObject = stream;

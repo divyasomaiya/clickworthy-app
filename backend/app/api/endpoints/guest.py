@@ -1,4 +1,4 @@
-from fastapi import APIRouter, File, UploadFile, Form, HTTPException, Depends, Request, Query
+from fastapi import APIRouter, File, UploadFile, Form, HTTPException, Depends, Request, Query, Header
 from fastapi.responses import FileResponse
 from datetime import datetime, timedelta
 from typing import Optional
@@ -22,6 +22,7 @@ router = APIRouter()
 SECRET_KEY = settings.JWT_SECRET_KEY
 ALGORITHM = "HS256"
 GUEST_TOKEN_EXPIRE_HOURS = 72 # 3 days default short-lived grant
+PHOTO_GRANT_EXPIRE_HOURS = 2  # 2 hours short-lived search match grant
 MAX_GUEST_SELFIE_SIZE_MB = 10
 
 # In-memory sliding window rate limiter: max 10 searches per minute per (IP + token)
@@ -53,6 +54,77 @@ def create_guest_token(event_id: str, token_id: str, expires_delta: Optional[tim
         "exp": expire
     }
     return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
+
+
+def create_photo_access_grant(
+    event_id: str,
+    token_id: str,
+    allowed_photos: list[str],
+    expires_delta: Optional[timedelta] = None
+) -> str:
+    if expires_delta:
+        expire = datetime.utcnow() + expires_delta
+    else:
+        expire = datetime.utcnow() + timedelta(hours=PHOTO_GRANT_EXPIRE_HOURS)
+    payload = {
+        "sub": "guest_photo_grant",
+        "scope": "guest_photo_access",
+        "event_id": event_id,
+        "token_id": token_id,
+        "allowed_photos": allowed_photos,
+        "exp": expire
+    }
+    return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
+
+
+def verify_photo_access_grant(event_id: str, photo_id: str, grant: str) -> dict:
+    if not grant:
+        raise HTTPException(
+            status_code=401,
+            detail="Photo access grant is required. Please search with your selfie to access authorized photos."
+        )
+
+    try:
+        payload = jwt.decode(grant, SECRET_KEY, algorithms=[ALGORITHM])
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(status_code=401, detail="Photo access grant has expired. Please search again.")
+    except JWTError:
+        raise HTTPException(status_code=401, detail="Invalid photo access grant.")
+
+    if payload.get("scope") != "guest_photo_access":
+        raise HTTPException(status_code=403, detail="Invalid token scope for photo access.")
+
+    if payload.get("event_id") != event_id:
+        raise HTTPException(status_code=403, detail="Photo access grant does not belong to this event.")
+
+    allowed_photos = payload.get("allowed_photos", [])
+    if photo_id not in allowed_photos:
+        raise HTTPException(
+            status_code=403,
+            detail="Unauthorized: This photo was not matched to your selfie search."
+        )
+
+    token_id = payload.get("token_id")
+    db = firebase_service.get_db()
+    if not db:
+        raise HTTPException(status_code=500, detail="Database service unavailable.")
+
+    event_doc = db.collection("events").document(event_id).get()
+    if not event_doc.exists:
+        raise HTTPException(status_code=404, detail="Event not found.")
+
+    event_data = event_doc.to_dict()
+
+    if event_data.get("guest_access_revoked", False):
+        raise HTTPException(status_code=403, detail="Guest access for this event has been revoked by the photographer.")
+
+    if not event_data.get("guest_access_enabled", False):
+        raise HTTPException(status_code=403, detail="Guest access is currently disabled for this event.")
+
+    if event_data.get("guest_access_token_id") != token_id:
+        raise HTTPException(status_code=403, detail="The parent guest access grant is no longer active.")
+
+    return event_data
 
 
 def verify_and_get_guest_event(event_id: str, token: str) -> dict:
@@ -250,7 +322,7 @@ async def guest_biometric_search(
     - Results are strictly scoped to photos belonging to this specific event_id.
     """
     # 1. Verify guest authorization grant
-    verify_and_get_guest_event(event_id, token)
+    event_data = verify_and_get_guest_event(event_id, token)
 
     # 2. Strict biometric consent check
     if not consent:
@@ -355,13 +427,25 @@ async def guest_biometric_search(
                     "photo_id": photo_id,
                     "filename": photo_name,
                     "match_score": round(max(0.0, 1.0 - (dist / 2.0)), 3),
-                    "photo_url": f"/api/guest/{event_id}/photo/{photo_id}?token={token}"
+                    "photo_url": f"/api/guest/{event_id}/photo/{photo_id}"
                 })
+
+        allowed_photo_ids = [p["photo_id"] for p in matched_photos]
+        photo_grant = (
+            create_photo_access_grant(
+                event_id=event_id,
+                token_id=event_data.get("guest_access_token_id"),
+                allowed_photos=allowed_photo_ids,
+            )
+            if allowed_photo_ids
+            else None
+        )
 
         return {
             "status": "success",
             "message": f"Found {len(matched_photos)} matching photo(s).",
             "count": len(matched_photos),
+            "photo_grant": photo_grant,
             "results": matched_photos
         }
 
@@ -378,14 +462,22 @@ async def guest_biometric_search(
 async def get_guest_authorized_photo(
     event_id: str,
     photo_id: str,
-    token: str = Query(...)
+    authorization: Optional[str] = Header(default=None),
+    x_guest_photo_grant: Optional[str] = Header(default=None),
 ):
     """
     Streams an event photo to an authorized guest.
-    Verifies that the photo belongs to the event before streaming.
+    Requires a short-lived, search-derived photo access grant via Authorization Bearer
+    or X-Guest-Photo-Grant header, and verifies that the requested photo was matched.
     """
-    # 1. Verify guest token for this event
-    verify_and_get_guest_event(event_id, token)
+    grant = ""
+    if authorization and authorization.lower().startswith("bearer "):
+        grant = authorization[7:].strip()
+    elif x_guest_photo_grant:
+        grant = x_guest_photo_grant.strip()
+
+    # 1. Verify photo-specific access grant (scope, event_id, allowed_photos, revocation)
+    event_data = verify_photo_access_grant(event_id, photo_id, grant)
 
     # 2. Verify photo belongs to this event
     db = firebase_service.get_db()
@@ -400,12 +492,13 @@ async def get_guest_authorized_photo(
     if photo_data.get("event_id") != event_id:
         raise HTTPException(status_code=403, detail="Photo does not belong to this event.")
 
-    # 3. Retrieve photo from storage
+    # 3. Retrieve photo from storage with event photographer's owner_id (required for Google Drive)
     provider_name = photo_data.get("storage_provider", "local")
     drive_file_id = photo_data.get("drive_file_id")
+    owner_id = event_data.get("photographer_id")
 
     provider = storage_manager.get_provider(provider_name)
-    file_path = provider.get_file_path(drive_file_id)
+    file_path = provider.get_file_path(drive_file_id, owner_id=owner_id)
 
     if not file_path or not os.path.exists(file_path):
         raise HTTPException(status_code=404, detail="Photo file not found on storage server.")
@@ -414,4 +507,13 @@ async def get_guest_authorized_photo(
     ext = os.path.splitext(file_path)[1].lower()
     media_type = "image/png" if ext == ".png" else "image/jpeg"
 
-    return FileResponse(file_path, media_type=media_type)
+    return FileResponse(
+        file_path,
+        media_type=media_type,
+        headers={
+            "Cache-Control": "no-store, no-cache, must-revalidate, private",
+            "Pragma": "no-cache",
+            "Expires": "0",
+            "Referrer-Policy": "no-referrer",
+        },
+    )
